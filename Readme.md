@@ -19,62 +19,21 @@
 
 ---
 
-## Project Overview
+## Abstract
 
-A production-ready Retrieval-Augmented Generation (RAG) pipeline for coding question answering, featuring comprehensive experiment tracking, model fine-tuning, and cloud deployment. This pipeline includes experiment tracking with MLflow on DagsHub, data version control with DVC, containerization with Docker, and deployment on AWS ECS with GPU support.
+This repository is a **reproducible LLMOps pipeline** for building a production-ready coding-assistant RAG system. It covers the full lifecycle: raw Stack Overflow data ingestion, ChromaDB vector indexing with BAAI embeddings, Qwen3-0.6B fine-tuning via QLoRA and Direct Preference Optimization (DPO), structured retrieval-and-generation, experiment tracking with MLflow on DagsHub, data/model versioning with DVC, multi-metric evaluation, Dockerized FastAPI inference, and GPU-enabled AWS ECS deployment. It addresses the interaction between retrieval quality, prompt design, and preference-aligned generation, demonstrating how MLOps discipline makes RAG systems transparent, comparable, and deployable.
 
-This project is a **reproducible LLMOps pipeline** for building a coding assistant RAG system using ChromaDB for retrieval and a fine-tuned Qwen3-0.6B model (via QLoRA + DPO) for generation. It is designed for production deployment and educational purposes, with containerized inference on AWS ECS. The pipeline covers the full lifecycle of a RAG-based language model service:
+---
 
-- Raw data ingestion and preprocessing.
-- Vector database construction with BAAI embeddings.
-- Model fine-tuning with QLoRA and DPO.
-- Retrieval and generation pipeline with structured output.
-- Experiment tracking with MLflow on DagsHub.
-- Data and model versioning with DVC.
-- Multi-metric evaluation for retrieval and generation.
-- Dockerized inference.
-- AWS ECS deployment with GPU support.
+## Table of Contents
 
-Retrieval-Augmented Generation systems are difficult to build reliably because retrieval quality, prompt design, and generation quality interact in complex ways. This project demonstrates how optimized retrieval combined with preference-aligned generation can improve coding-assistant answers while remaining reproducible and deployable. It also demonstrates how MLOps practices can make RAG systems transparent, comparable, and production-ready.
-
-### Engineering Goals
-
-- **Modular pipeline:** every stage (data, vectorstore, training, RAG, evaluation) is an independently runnable module with a documented interface.
-- **Reproducibility:** every hyperparameter lives in version-controlled YAML, every artefact is DVC-tracked, and every run is MLflow-tracked.
-- **Deployability:** the same pipeline that trains the model also serves it, via a GPU-enabled Docker image and an AWS ECS deployment.
-- **Testability:** data, vectorstore, retrieval, model, RAG, and evaluation modules each have pytest coverage with a coverage report.
-- **Observability:** MLflow metrics, DVC pipeline status, CloudWatch logs, and API health checks give full visibility into training and serving.
-
-### Table of Contents
-
-- [Project Overview](#project-overview)
-- [1. Introduction and Context](#1-introduction-and-context)
-- [2. Foundation](#2-foundation)
-  - [2.1 Retrieval-Augmented Generation](#21-retrieval-augmented-generation)
-  - [2.2 Parameter-Efficient Fine-Tuning](#22-parameter-efficient-fine-tuning)
-  - [2.3 Preference Alignment and DPO](#23-preference-alignment-and-dpo)
-  - [2.4 Experiment Tracking and Data Versioning](#24-experiment-tracking-and-data-versioning)
-  - [2.5 Reproducibility Engineering](#25-reproducibility-engineering)
-  - [2.6 Intended Scope](#26-intended-scope)
-- [3. System Design](#3-system-design)
-  - [3.1 Architecture Overview](#31-architecture-overview)
-  - [3.2 Core Components](#32-core-components)
-  - [3.3 High-Level Workflow](#33-high-level-workflow)
-  - [3.4 Data Collection and Preprocessing](#34-data-collection-and-preprocessing)
-  - [3.5 Vector Database and Retrieval](#35-vector-database-and-retrieval)
-  - [3.6 Model and Training](#36-model-and-training)
-  - [3.7 Experiment Tracking and Versioning](#37-experiment-tracking-and-versioning)
-  - [3.8 Deployment as a Production Artifact](#38-deployment-as-a-production-artifact)
-  - [3.9 Reproducibility Plan](#39-reproducibility-plan)
-  - [3.10 Hardware Requirements](#310-hardware-requirements)
-- [4. Evaluation](#4-evaluation)
-  - [4.1 Evaluation Strategy](#41-evaluation-strategy)
-  - [4.2 Ablations](#42-ablations)
-  - [4.3 Metrics](#43-metrics)
-- [5. Project Structure](#5-project-structure)
-- [6. Get Started - Step-By-Step](#6-get-started---step-by-step)
-  - [6.1 Initial Setup Checklist](#61-initial-setup-checklist)
-  - [6.2 Model Experiment](#62-model-experiment)
+- [Abstract](#abstract)
+- [1. Project Overview and Engineering Goals](#1-project-overview-and-engineering-goals)
+- [2. Foundation and Related Work](#2-foundation-and-related-work)
+- [3. System Design and Architecture](#3-system-design-and-architecture)
+- [4. Evaluation Strategy, Ablations, and Metrics](#4-evaluation-strategy-ablations-and-metrics)
+- [5. Repository Structure](#5-repository-structure)
+- [6. Step-by-Step Setup and Model Experiment](#6-step-by-step-setup-and-model-experiment)
 - [7. Docker Deployment](#7-docker-deployment)
 - [8. AWS Deployment](#8-aws-deployment)
 - [9. API Usage](#9-api-usage)
@@ -83,223 +42,164 @@ Retrieval-Augmented Generation systems are difficult to build reliably because r
 - [12. Monitoring and Logging](#12-monitoring-and-logging)
 - [13. Troubleshooting](#13-troubleshooting)
 - [14. Engineering Considerations and Limitations](#14-engineering-considerations-and-limitations)
-- [15. Conclusion](#15-conclusion)
-- [16. Contributing](#16-contributing)
-- [17. References](#17-references)
-- [18. License](#18-license)
-- [About](#about)
+- [15. Conclusion, Contributing, References, License, and About](#15-conclusion-contributing-references-license-and-about)
 
 ---
 
-## 1. Introduction and Context
-
-This project is a reproducible LLMOps pipeline for building a coding assistant RAG system using ChromaDB for retrieval and a fine-tuned Qwen3-0.6B model (via QLoRA + DPO) for generation. It is designed for production deployment and educational purposes, with containerized inference on AWS ECS. The pipeline covers the full lifecycle of a RAG-based language model service:
-
-1. Raw data ingestion and preprocessing.
-2. Vector database construction with BAAI embeddings.
-3. Model fine-tuning with QLoRA and DPO.
-4. Retrieval and generation pipeline with structured output.
-5. Experiment tracking with MLflow on DagsHub.
-6. Data and model versioning with DVC.
-7. Multi-metric evaluation for retrieval and generation.
-8. Dockerized inference.
-9. AWS ECS deployment with GPU support.
-
-Retrieval-Augmented Generation systems are difficult to build reliably because retrieval quality, prompt design, and generation quality interact in complex ways. This project investigates how optimized retrieval combined with preference-aligned generation can improve coding-assistant answers while remaining reproducible and deployable. It also demonstrates how MLOps practices can make RAG engineering more transparent, comparable, and production-ready.
+## 1. Project Overview and Engineering Goals
 
 ### 1.1 Project Scope
 
-- **Retrieval:** ChromaDB with BAAI/bge-small-en-v1.5 embeddings, chunked at 512/64, top-k = 10.
-- **Generation:** Qwen3-0.6B fine-tuned with QLoRA (r=16, alpha=32) and DPO (beta=0.1).
+- **Retrieval:** ChromaDB with `BAAI/bge-small-en-v1.5` embeddings, chunk size 512, overlap 64, top-k = 10.
+- **Generation:** `Qwen/Qwen3-0.6B` fine-tuned with 4-bit QLoRA (rank 16, alpha 32, dropout 0.1) and DPO (beta 0.1).
 - **Tracking:** MLflow on DagsHub for parameters, metrics, and artifacts.
-- **Versioning:** DVC for raw data, processed splits, vector index, and model artifacts.
-- **Serving:** FastAPI with `/health`, `/query`, and `/batch_query` endpoints.
-- **Deployment:** Docker image with GPU support and Nginx reverse proxy; AWS ECS Fargate with GPU for serving; CloudWatch for logs.
-- **Testing:** Pytest coverage for data, vectorstore, retrieval, model, RAG, and evaluation.
+- **Versioning:** DVC for raw data, processed splits, vector index, and model artifacts; all hyperparameters in `params.yaml`.
+- **Serving:** FastAPI with health, single-query, and batch-query endpoints; GPU-enabled Docker image with Nginx reverse proxy and Supervisor process management.
+- **Deployment:** AWS ECR for images, ECS Fargate (or EC2 GPU) for serving, CloudWatch for logs, optional ALB.
+- **Testing:** Pytest coverage across data, vectorstore, retrieval, model, RAG, and evaluation modules.
 
-### 1.2 Deliverables
+### 1.2 Engineering Goals
+
+- **Modular pipeline:** Every stage (data, vectorstore, training, RAG, evaluation) is an independently runnable module with a documented interface.
+- **Reproducibility:** Every hyperparameter lives in version-controlled YAML, every artefact is DVC-tracked, and every run is MLflow-tracked.
+- **Deployability:** The same pipeline that trains the model serves it via a GPU-enabled Docker image and AWS ECS deployment.
+- **Testability:** Data, vectorstore, retrieval, model, RAG, and evaluation modules each have pytest coverage and a coverage report.
+- **Observability:** MLflow metrics, DVC pipeline status, CloudWatch logs, and API health checks provide visibility into training and serving.
+
+### 1.3 Deliverables
 
 1. A modular, end-to-end RAG pipeline (data ingestion → vector DB → fine-tuned LLM → structured answer).
 2. A BAAI-embedded ChromaDB retrieval layer with explicit chunking (512/64) and top-k control.
 3. A QLoRA + DPO fine-tuning recipe for Qwen3-0.6B with documented hyperparameters and quantisation.
 4. A comprehensive evaluation suite covering retrieval, generation, and performance metrics.
-5. A four-condition ablation protocol for retrieval top-k, chunk size, embedding-model choice, and DPO vs. SFT.
+5. A four-condition ablation protocol for retrieval top-k, chunk size, embedding-model choice, and DPO versus SFT.
 6. A reproducibility protocol using MLflow on DagsHub, DVC versioning, Docker images, and CPU-only tests.
 7. A production deployment recipe on AWS ECS with GPU support, CloudWatch logging, and ALB integration.
 8. An explicit engineering limitations and dual-use statement for RAG systems.
 
 ---
 
-## 2. Foundation
-
-This chapter documents the technical foundations that the pipeline is built on, and the rationale for each technology choice.
+## 2. Foundation and Related Work
 
 ### 2.1 Retrieval-Augmented Generation
 
-Retrieval-Augmented Generation (RAG) combines a dense retrieval stage with a conditional text generator. Lewis et al. (2020) introduced RAG as a way to ground generation in a non-parametric memory, improving factual accuracy and allowing knowledge updates without retraining. Subsequent work extended RAG to open-domain QA (Karpukhin et al., 2020; Izacard & Grave, 2021), to long-form generation (Borgeaud et al., 2022), and to instruction-following assistants (Shi et al., 2023). This project uses RAG specifically for coding question answering, where the retrieval corpus is Stack Overflow Q&A and the generation target is a code-centric answer.
+RAG combines dense retrieval with a conditional text generator to ground generation in non-parametric memory, improving factual accuracy and enabling knowledge updates without retraining (Lewis et al., 2020). Extensions cover open-domain QA (Karpukhin et al., 2020; Izacard & Grave, 2021), long-form generation (Borgeaud et al., 2022), and instruction-following assistants (Shi et al., 2023). This project applies RAG to coding question answering on a Stack Overflow corpus.
 
-The choice of **ChromaDB + BAAI/bge-small-en-v1.5** follows the now-standard dense-retrieval recipe: a lightweight, 384-dimensional embedder with strong MTEB performance (Xiao et al., 2023), coupled to a persistent local vector store that supports exact and approximate nearest-neighbour search.
+The choice of ChromaDB plus `BAAI/bge-small-en-v1.5` follows the standard dense-retrieval recipe: a lightweight 384-dimensional embedder with strong MTEB performance (Xiao et al., 2023) coupled to a persistent local vector store supporting exact and approximate nearest-neighbour search.
 
 ### 2.2 Parameter-Efficient Fine-Tuning
 
-Full fine-tuning of even modest LLMs is prohibitively expensive. Parameter-efficient fine-tuning (PEFT) methods such as **LoRA** (Hu et al., 2022) and **QLoRA** (Dettmers et al., 2023) reduce trainable parameters by orders of magnitude while preserving most of the downstream quality. This repository uses QLoRA with `r = 16`, `alpha = 32`, `dropout = 0.1` and **4-bit NF4 quantisation**, consistent with the recommendations of Dettmers et al. (2023).
+Full fine-tuning of LLMs is prohibitively expensive. LoRA (Hu et al., 2022) and QLoRA (Dettmers et al., 2023) reduce trainable parameters by orders of magnitude while preserving downstream quality. This repository uses QLoRA with rank 16, alpha 32, dropout 0.1, and 4-bit NF4 quantisation.
 
 ### 2.3 Preference Alignment and DPO
 
-**Direct Preference Optimization** (Rafailov et al., 2023) reframes RLHF as a supervised classification problem on preference pairs, eliminating the need for a separate reward model and PPO loop. DPO has become the standard alignment method for small, open models because it is stable, cheap, and competitive with RLHF on many tasks. This repository uses **DPO with beta = 0.1** as the final training stage after QLoRA.
+Direct Preference Optimization (Rafailov et al., 2023) reframes RLHF as supervised classification on preference pairs, eliminating a separate reward model and PPO loop. It is stable, cheap, and competitive with RLHF for small open models. This repository applies DPO with beta 0.1 as the final training stage after QLoRA.
 
 ### 2.4 Experiment Tracking and Data Versioning
 
-MLOps practice separates **code**, **data**, and **experiment state**. This repository uses:
+MLOps practice separates code, data, and experiment state:
 
-- **MLflow on DagsHub** for experiment tracking: parameters, metrics, and artifacts logged per run.
-- **DVC** for data and model versioning: raw Stack Overflow CSVs, processed splits, vector index, and fine-tuned model artifacts are all DVC-tracked.
-- **DVC experiments** (`dvc exp run --set-param ...`) for hyperparameter sweeps without polluting git history.
+- **MLflow on DagsHub** tracks parameters, metrics, and artifacts per run.
+- **DVC** versions raw Stack Overflow CSVs, processed splits, vector index, and fine-tuned model artifacts.
+- **DVC experiments** enable hyperparameter sweeps without polluting git history.
 
-This combination mirrors the recommendations of Sculley et al. (2015) on hidden technical debt in ML systems and of the MLOps literature on reproducibility (Garg et al., 2021; Kreuzberger et al., 2023).
+This mirrors recommendations on hidden technical debt in ML systems (Sculley et al., 2015) and MLOps reproducibility literature (Garg et al., 2021; Kreuzberger et al., 2023).
 
 ### 2.5 Reproducibility Engineering
 
-Reproducibility in RAG engineering is difficult because retrieval is corpus-dependent, generation is stochastic, and quantisation affects numeric behaviour. This repository addresses reproducibility through:
-
-- all hyperparameters stored in `params.yaml` (version-controlled),
-- DVC-tracked datasets, indices, and model artifacts,
-- MLflow-tracked parameters, metrics, and artifacts per run,
-- Docker images for consistent inference,
-- CPU-only tests for non-model components,
-- `.env.example` for explicit environment-variable documentation.
-
-The goal is not to claim perfect determinism, but to make the pipeline **auditable and reusable** across machines and deployments.
+Reproducibility is addressed through version-controlled `params.yaml`, DVC-tracked datasets/indices/models, MLflow-tracked runs, Docker images for consistent inference, CPU-only tests for non-model components, and a documented environment example. The goal is an auditable, reusable pipeline rather than a claim of perfect determinism.
 
 ### 2.6 Intended Scope
 
-This repository is intended for research and production engineering: to characterise how retrieval and preference-aligned generation interact, and how MLOps discipline can make RAG systems transparent, comparable, and deployable. The Stack Overflow data is used under its original license; generated code may contain insecure, biased, or outdated patterns. Automatic metrics (BLEU, ROUGE, BERTScore) are proxies for quality and should not replace human evaluation in high-stakes settings.
+The repository supports research and production engineering: characterising retrieval–generation interactions and demonstrating MLOps discipline. Stack Overflow data is used under its original license; generated code may contain insecure, biased, or outdated patterns; automatic metrics (BLEU, ROUGE, BERTScore) are proxies that should not replace human evaluation in high-stakes settings.
 
 ---
 
-## 3. System Design
+## 3. System Design and Architecture
 
-### 3.1 Architecture Overview
+The system is architected as an end-to-end, reproducible MLOps pipeline for Retrieval-Augmented Generation (RAG). Every stage—from raw data ingestion to cloud deployment—is decoupled into modular components, orchestrated via version-controlled configurations, and tracked through standardized experiment logging.
 
-This project follows a production-grade, reproducible ML engineering design. The central goal is to build an end-to-end RAG pipeline that retrieves relevant Stack Overflow Q&A chunks and generates accurate coding answers with a fine-tuned Qwen3-0.6B model. The system compares retrieval strategies and generation configurations using retrieval and generation metrics.
+### 3.1 Core Components
 
-### 3.2 Core Components
+Rather than a monolithic script, the architecture separates responsibilities into ten core components:
 
-| Component | Purpose |
-|---|---|
-| Data Pipeline | Cleans HTML, filters Stack Overflow Q&A pairs, and splits data. |
-| Vector Database | Builds ChromaDB index with BAAI embeddings. |
-| Model Fine-tuning | Trains Qwen3-0.6B with QLoRA and DPO. |
-| RAG Pipeline | Optimized retrieval and generation with structured output. |
-| MLflow + DagsHub | Tracks parameters, metrics, and artifacts. |
-| DVC | Versions datasets, embeddings, and model artifacts. |
-| Evaluation Suite | Measures hit rate, MRR, MAP, nDCG, BLEU, ROUGE, BERTScore, perplexity. |
-| Docker Inference API | Serves the RAG pipeline via FastAPI. |
-| AWS Deployment | ECR, ECS Fargate with GPU, CloudWatch, and ALB. |
-| Tests | Pytest coverage for data, retrieval, model, RAG, and evaluation. |
+* **Data Pipeline:** Cleans raw HTML, filters Stack Overflow Q&A pairs based on quality thresholds, and generates reproducible train, validation, and test splits.
+* **Vector Database:** Constructs and persists a local ChromaDB index populated with dense BAAI embeddings for low-latency semantic retrieval.
+* **Model Fine-Tuning:** Trains the `Qwen3-0.6B` base model using parameter-efficient 4-bit QLoRA adapters and Direct Preference Optimization (DPO).
+* **RAG Pipeline:** Orchestrates optimized context retrieval and grounded generation with structured output formatting.
+* **MLflow + DagsHub:** Provides local and remote experiment tracking for parameters, metrics, training curves, and serialized artifacts.
+* **DVC (Data Version Control):** Versions raw datasets, processed splits, vector embeddings, and fine-tuned model checkpoints alongside Git.
+* **Evaluation Suite:** Measures both retrieval quality (Hit Rate, MRR, MAP, nDCG) and generation quality (BLEU, ROUGE, BERTScore, perplexity).
+* **Docker Inference API:** Containerizes and serves the RAG pipeline behind a production-ready FastAPI application.
+* **AWS Deployment:** Provisions cloud serving infrastructure using Amazon ECR, ECS Fargate (or EC2 GPU instances), CloudWatch, and an Application Load Balancer (ALB).
+* **Tests:** Automated `pytest` coverage validating data preprocessing, retrieval logic, model execution, RAG integration, and evaluation metrics.
 
-### 3.3 High-Level Workflow
+### 3.2 High-Level Workflow
 
-```
-Stack Overflow CSVs
-        |
-        V
-DVC-tracked raw data
-        |
-        V
-Preprocessing → filtered Q&A pairs → train/val/test splits
-        |
-        V
-ChromaDB + BAAI embeddings → vector index
-        |
-        V
-Qwen3-0.6B + QLoRA + DPO fine-tuning
-        |
-        V
-MLflow tracking + DVC artifacts
-        |
-        V
-RAG pipeline: Query → Retrieve → Generate → Answer
-        |
-        V
-Evaluation (Hit Rate, MRR, MAP, nDCG, BLEU, ROUGE, BERTScore, perplexity)
-        |
-        V
-Dockerized FastAPI inference
-        |
-        V
-AWS ECS deployment with GPU support
-```
+The end-to-end execution follows a strictly linear, reproducible lifecycle. Raw Stack Overflow CSVs are first registered as DVC-tracked data and passed into the preprocessing stage, which outputs filtered Q&A pairs partitioned into train, validation, and test splits. These documents are chunked, embedded using BAAI models, and stored in a persistent ChromaDB vector index. In parallel, `Qwen3-0.6B` undergoes QLoRA and DPO fine-tuning, with all runs logged to MLflow and resulting checkpoints versioned via DVC. The unified RAG pipeline then combines the vector index and fine-tuned model to execute the query–retrieve–generate–answer loop. Finally, the system is evaluated across retrieval, generation, and latency metrics before being packaged into a Dockerized FastAPI service and deployed to AWS ECS with GPU acceleration.
 
-### 3.4 Data Collection and Preprocessing
+### 3.3 Data Collection and Preprocessing
 
-- **Source:** Stack Overflow `stacksample` dataset from Kaggle.
-- **Files:** `Questions.csv`, `Answers.csv`.
-- **Cleaning:** Remove HTML tags from question and answer bodies.
-- **Filtering:** Keep answers with score > 5; select top-N questions (default 50).
-- **Splits:** 70% train, 15% validation, 15% test.
-- **Format:** Convert Q&A pairs into structured documents for retrieval and training.
-- **Versioning:** Track raw and processed data with DVC.
+Data preparation standardizes noisy community Q&A records into clean, structured documents suitable for both dense retrieval and preference optimization:
 
-### 3.5 Vector Database and Retrieval
+* **Source:** Stack Overflow `stacksample` dataset (`Questions.csv` and `Answers.csv`).
+* **Cleaning:** Strips raw HTML tags and formatting artifacts from both question and answer bodies.
+* **Filtering:** Retains only high-signal answers with a score greater than `5` and selects the top-$N$ questions (default `50`) for controllable experimentation.
+* **Splits:** Partitions the filtered corpus into `70%` training, `15%` validation, and `15%` test sets.
+* **Formatting:** Converts Q&A pairs into structured text documents aligned with downstream retrieval and DPO training schemas.
+* **Versioning:** Tracks both raw CSV inputs and processed dataset splits using DVC.
 
-- **Database:** ChromaDB (persistent local index).
-- **Embedding Model:** `BAAI/bge-small-en-v1.5` (384-dim).
-- **Chunking:** `chunk_size = 512`, `chunk_overlap = 64`.
-- **Retrieval:** Top-k = 10 chunks per query.
-- **Visualization:** PCA/UMAP projections of embeddings.
-- **Evaluation:** Hit rate@k (1, 3, 5, 10), MRR, MAP@10, nDCG@10.
+### 3.4 Vector Database and Retrieval
 
-### 3.6 Model and Training
+The retrieval subsystem balances semantic recall, storage efficiency, and fast local querying:
 
-- **Base Model:** `Qwen/Qwen3-0.6B`.
-- **Quantization:** 4-bit QLoRA.
-- **Adapters:** LoRA with `r=16`, `alpha=32`, `dropout=0.1`.
-- **Objective:** DPO loss (`beta=0.1`).
-- **Key Hyperparameters:**
-  - `epochs`: 1 (increase for production)
-  - `batch_size`: 4
-  - `learning_rate`: 5e-5
-  - `max_seq_length`: 512
-- **Hardware:** NVIDIA GPU with at least 12GB VRAM.
-- **Monitoring:** GPU usage via `nvidia-smi`; training metrics via MLflow.
+* **Database:** Persistent local ChromaDB index for zero-latency, disk-backed vector storage.
+* **Embedding Model:** `BAAI/bge-small-en-v1.5`, producing 384-dimensional dense vector representations.
+* **Chunking:** Fixed-size overlapping windows with a chunk size of `512` tokens and an overlap of `64` tokens to preserve boundary context.
+* **Retrieval:** Fetches the top-$k = 10$ most relevant chunks per incoming query.
+* **Visualization:** Generates PCA and UMAP projections of the embedding space to inspect cluster structure and semantic separation.
+* **Evaluation:** Computes ranking metrics including Hit Rate@K ($k \in \{1, 3, 5, 10\}$), Mean Reciprocal Rank (MRR), MAP@10, and nDCG@10.
 
-### 3.7 Experiment Tracking and Versioning
+### 3.5 Model and Training
 
-- **MLflow:** Logs parameters, metrics, and artifacts for every retrieval, training, and evaluation run.
-- **DagsHub:** Remote MLflow tracking server with experiment comparison.
-- **DVC:** Versions raw data, processed splits, vector index, and model artifacts.
-- **Configuration:** All hyperparameters stored in `params.yaml`.
-- **DVC Experiments:** `dvc exp run --set-param ...` for parameter sweeps.
+To enable preference-aligned fine-tuning on accessible single-GPU hardware, the training pipeline pairs a compact base model with quantized low-rank adaptation:
 
-### 3.8 Deployment as a Production Artifact
+* **Base Model:** `Qwen/Qwen3-0.6B`.
+* **Quantization:** 4-bit QLoRA to minimize VRAM footprint during forward and backward passes.
+* **Adapters:** LoRA configured with rank $r = 16$, scaling factor $\alpha = 32$, and dropout of `0.1`.
+* **Objective:** Direct Preference Optimization (DPO) loss with regularization parameter $\beta = 0.1$.
+* **Hyperparameters:** `1` training epoch (configurable upward for production runs), batch size `4`, learning rate `5e-5`, and a maximum sequence length of `512` tokens.
+* **Hardware:** Requires an NVIDIA GPU with at least `12 GB` of VRAM.
+* **Monitoring:** Tracks real-time GPU utilization via `nvidia-smi` alongside loss and evaluation metrics in MLflow.
 
-- **Inference API:** FastAPI service with `/health`, `/query`, and `/batch_query` endpoints.
-- **Containerization:** Docker with GPU support and Nginx reverse proxy.
-- **Cloud Deployment:** AWS ECR for images, ECS Fargate (or EC2 GPU) for serving, CloudWatch for logs.
-- **Process Management:** Supervisor for multi-process container orchestration.
-- **Purpose:** Production-ready coding assistant API.
+### 3.6 Experiment Tracking and Versioning
 
-### 3.9 Reproducibility Plan
+Full auditability across code, data, and model iterations is enforced through declarative configuration and remote tracking:
 
-- All configurations stored in version-controlled `params.yaml`.
-- Raw data, processed splits, vector index, and models tracked with DVC.
-- Every run logged to MLflow with parameters, metrics, and artifacts.
-- Docker image provided for consistent inference.
-- Tests included for data, vectorstore, retrieval, model, RAG, and evaluation.
-- Environment variables documented in `.env.example`.
+* **MLflow:** Automatically logs hyperparameters, evaluation metrics, and generated artifacts across retrieval, training, and evaluation stages.
+* **DagsHub:** Hosts the remote MLflow tracking server, enabling centralized experiment comparison and artifact sharing.
+* **DVC:** Versions raw data, processed splits, the ChromaDB vector index, and trained model artifacts without bloating the Git repository.
+* **Configuration:** Centralizes all pipeline hyperparameters inside `params.yaml`, allowing DVC experiments to run reproducible parameter sweeps.
 
-### 3.10 Hardware Requirements
+### 3.7 Deployment as a Production Artifact
 
-- **GPU:** NVIDIA GPU with at least 12GB VRAM (for training).
-- **RAM:** 16GB minimum, 32GB recommended.
-- **Storage:** 50GB free space.
-- **OS:** Ubuntu 22.04+ / Windows WSL2 / macOS.
-- **Python:** 3.10 or higher.
-- **CUDA:** 12.1+ with cuDNN 8.9+.
-- **Docker:** 24.0+ (for container deployment).
-- **AWS CLI:** 2.0+ (for AWS deployment).
-- **Accounts:** DagsHub token, Hugging Face token (optional), AWS account.
+The trained RAG system is packaged as a resilient, containerized web service designed for cloud deployment:
+
+* **Inference API:** A FastAPI service exposing dedicated endpoints for service health checks, single-query inference, and batch-query processing.
+* **Containerization:** GPU-enabled Docker image fronted by an Nginx reverse proxy, with Supervisor managing multi-process orchestration inside the container.
+* **Cloud Deployment:** Container images are pushed to Amazon ECR and served via ECS Fargate (or EC2 GPU instances), with centralized log aggregation in Amazon CloudWatch and traffic routing through an Application Load Balancer (ALB).
+
+### 3.8 Reproducibility Plan and Hardware Requirements
+
+Reproducibility is guaranteed through strict separation of configuration, code, data, and execution environments. All hyperparameters live in version-controlled `params.yaml`, every data asset and model checkpoint is pinned via DVC, all runs are recorded in MLflow, inference runs inside an immutable Docker image, and automated `pytest` suites verify module behavior alongside documented environment variables.
+
+To reproduce the full pipeline locally or in the cloud, the following hardware and software stack is required:
+
+* **Compute & Memory:** NVIDIA GPU with `12 GB+` VRAM, `16 GB` system RAM minimum (`32 GB` recommended), and `50 GB` of free disk storage.
+* **Operating System:** Ubuntu 22.04+, Windows with WSL2, or macOS (for non-CUDA CPU/MPS development).
+* **Core Runtime:** Python `3.10+`, CUDA `12.1+` with cuDNN `8.9+`.
+* **Infrastructure Tools:** Docker `24.0+` and AWS CLI `2.0+`.
+* **Credentials & Accounts:** A DagsHub API token (for remote MLflow tracking), an active AWS account (for ECR/ECS deployment), and an optional Hugging Face token (for gated model access).
 
 ---
 
@@ -348,7 +248,9 @@ Metrics are saved to DVC-tracked files and logged to MLflow.
 
 ---
 
-## 5. Project Structure
+## 5. Repository Structure
+
+The repository is organised into:
 
 ```
 llmops-rag-pipeline/
@@ -407,848 +309,118 @@ llmops-rag-pipeline/
 
 ---
 
-## 6. Get Started - Step-By-Step
+## 6. Step-by-Step Setup and Model Experiment
 
 ### 6.1 Initial Setup Checklist
 
-```bash
-# 1. Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# 2. Configure credentials
-cp .env.example .env
-nano .env  # Add your DagsHub token
-
-# 3. Install dependencies
-pip install --upgrade pip
-pip install -r requirements.txt
-pip install -r requirements_dev.txt
-
-# 4. Download data
-kaggle datasets download stackoverflow/stacksample
-unzip stacksample.zip
-mkdir -p data/download
-mv Questions.csv Answers.csv data/download/
-
-# 5. Install DVC with S3 support
-pip install dvc dvc-s3
-
-# 6. Configure DagsHub
-export DAGSHUB_USERNAME=fourapiwit
-export DAGSHUB_TOKEN=your_token_here
-
-# 7. Configure DVC remote
-dvc remote add -d storage https://dagshub.com/fourapiwit/llmops-rag-pipeline.dvc
-dvc remote modify storage --local auth basic
-dvc remote modify storage --local user $DAGSHUB_USERNAME
-dvc remote modify storage --local password $DAGSHUB_TOKEN
-
-# 8. Configure MLflow
-export MLFLOW_TRACKING_URI=https://dagshub.com/fourapiwit/llmops-rag-pipeline.mlflow
-export MLFLOW_TRACKING_USERNAME=$DAGSHUB_USERNAME
-export MLFLOW_TRACKING_PASSWORD=$DAGSHUB_TOKEN
-
-# 9. Run the full pipeline
-python scripts/run_pipeline.py
-```
-
-### 6.2 Model Experiment
-
-#### Step 1: Environment Setup
-
-```bash
-# Check NVIDIA driver version
-nvidia-smi
-
-# If driver is too old, run CUDA setup script
-chmod +x setup_cuda.sh
-sudo ./setup_cuda.sh
-
-# Verify PyTorch CUDA
-python -c "import torch; print(torch.cuda.is_available())"
-```
-
-#### Step 2: Install Dependencies
-
-```bash
-python -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
-pip install -r requirements_dev.txt
-```
-
-#### Step 3: Configure DagsHub and MLflow
-
-**3.1 Create a DagsHub Repository**
-
-1. Go to dagshub.com and sign up/log in.
-2. Create a new repository (e.g., `llmops-rag-pipeline`).
-3. Note your username and repository name.
-
-**3.2 Get DagsHub Token**
-
-1. Go to Settings → Tokens.
-2. Generate a new token with write permissions.
-3. Save the token securely.
-
-**3.3 Set Environment Variables**
-
-```bash
-export DAGSHUB_USERNAME=fourapiwit
-export DAGSHUB_TOKEN=your_token_here
-export MLFLOW_TRACKING_URI=https://dagshub.com/${DAGSHUB_USERNAME}/llmops-rag-pipeline.mlflow
-export MLFLOW_TRACKING_USERNAME=${DAGSHUB_USERNAME}
-export MLFLOW_TRACKING_PASSWORD=${DAGSHUB_TOKEN}
-```
-
-**3.4 Login to Hugging Face (Optional)**
-
-```bash
-huggingface-cli login
-export HF_TOKEN=hf_your_token_here
-```
-
-**3.5 Configure DVC Remote**
-
-```bash
-dvc remote add -d storage https://dagshub.com/${DAGSHUB_USERNAME}/llmops-rag-pipeline.dvc
-dvc remote modify storage --local auth basic
-dvc remote modify storage --local user ${DAGSHUB_USERNAME}
-dvc remote modify storage --local password ${DAGSHUB_TOKEN}
-```
-
-#### Step 4: Prepare Data
-
-**4.1 Download Stack Overflow Dataset**
-
-```bash
-kaggle datasets download stackoverflow/stacksample
-unzip stacksample.zip
-mkdir -p data/download
-mv Questions.csv Answers.csv data/download/
-```
-
-**4.2 Verify Data Files**
-
-Ensure the following files exist in `data/download/`:
-
-- `Questions.csv`
-- `Answers.csv`
-
-**4.3 Track Data with DVC**
-
-```bash
-dvc add data/download
-git add data/download.dvc .gitignore
-git commit -m "Track raw data with DVC"
-dvc push
-```
-
-#### Step 5: Run Data Pipeline
-
-```bash
-# Run individual stages
-python -m src.data.load_data
-python -m src.data.preprocess
-python -m src.data.split_data
-
-# Or via DVC
-dvc repro split_data
-```
-
-**What the data pipeline does:**
-
-1. Loads `Questions.csv` and `Answers.csv`.
-2. Cleans HTML tags.
-3. Filters answers with score > 5.
-4. Selects top-N questions (default 50).
-5. Splits into train/val/test (70/15/15).
-6. Saves processed data for vectorstore and training.
-
-**Expected output:**
-
-```
-Loading questions from data/download/Questions.csv
-Loading answers from data/download/Answers.csv
-Filtering answers with score > 5...
-Selecting top 50 questions...
-Cleaning HTML content...
-Total QA pairs created: 50
-Splitting data (70/15/15)...
-Train: 35, Val: 7, Test: 8
-Data pipeline completed successfully
-```
-
-#### Step 6: Build Vector Store
-
-```bash
-python -m src.vectorstore.create_vectorstore
-python -m src.vectorstore.visualize_vectorstore
-python -m src.vectorstore.retrieval_eval
-
-# Or via DVC
-dvc repro create_vectorstore
-```
-
-**What vectorstore does:**
-
-1. Chunks documents (`chunk_size=512`, `chunk_overlap=64`).
-2. Embeds with `BAAI/bge-small-en-v1.5`.
-3. Builds ChromaDB persistent index.
-4. Visualizes embeddings with PCA/UMAP.
-5. Evaluates retrieval metrics.
-
-**Expected output:**
-
-```
-Creating ChromaDB vectorstore...
-Chunking documents (size=512, overlap=64)...
-Number of chunks: 128
-Embedding with BAAI/bge-small-en-v1.5...
-Embedding dimension: 384
-Vectorstore created successfully
-Retrieval metrics:
-  hit_rate@1: 0.625
-  hit_rate@3: 0.875
-  hit_rate@5: 1.000
-  mrr: 0.756
-  map@10: 0.712
-  ndcg@10: 0.789
-```
-
-#### Step 7: Fine-Tune Model
-
-```bash
-python -m src.model.fine_tune
-
-# Or via DVC
-dvc repro fine_tune_model
-```
-
-**What fine-tuning does:**
-
-1. Loads Qwen3-0.6B with 4-bit quantization.
-2. Applies LoRA adapters (`r=16`, `alpha=32`, `dropout=0.1`).
-3. Trains with DPO loss (`beta=0.1`).
-4. Saves fine-tuned model to `models/qwen-dpo-final/`.
-5. Logs metrics to MLflow.
-
-**Key training parameters (configurable in `params.yaml`):**
-
-- `epochs`: 1
-- `batch_size`: 4
-- `learning_rate`: 5e-5
-- `dpo_beta`: 0.1
-- `max_seq_length`: 512
-
-**Training progress monitoring:**
-
-```bash
-watch -n 1 nvidia-smi
-mlflow ui --backend-store-uri $MLFLOW_TRACKING_URI
-```
-
-**Expected output:**
-
-```
-============================================================
-FINE-TUNING QWEN3-0.6B WITH DPO + QLORA
-============================================================
-Loading base model with 4-bit quantization...
-Applying LoRA adapters (r=16, alpha=32)...
-Training for 1 epoch...
-Step 10/35: train_loss=0.6931, eval_loss=0.6821
-Step 20/35: train_loss=0.5124, eval_loss=0.5034
-Step 30/35: train_loss=0.4231, eval_loss=0.4189
-Step 35/35: train_loss=0.3912, eval_loss=0.3901
-Model saved to models/qwen-dpo-final/
-============================================================
-TRAINING COMPLETED
-============================================================
-```
-
-#### Step 8: Evaluate RAG Pipeline
-
-```bash
-python -m src.evaluation.rag_evaluation
-
-# Or via DVC
-dvc repro evaluate_rag
-```
-
-**What evaluation does:**
-
-1. Loads the fine-tuned model, vectorstore, and test set.
-2. Runs retrieval + generation on test queries.
-3. Computes retrieval metrics (hit rate, MRR, MAP, nDCG).
-4. Computes generation metrics (BLEU, ROUGE, BERTScore, perplexity).
-5. Measures performance (query time, retrieval time, generation time).
-6. Saves metrics to `metrics/rag_evaluation.json`.
-7. Logs metrics to MLflow.
-
-**Expected output:**
-
-```
-============================================================
-RAG EVALUATION RESULTS
-============================================================
-Retrieval:
-  hit_rate@1: 0.625
-  hit_rate@3: 0.875
-  hit_rate@5: 1.000
-  mrr: 0.756
-  map@10: 0.712
-  ndcg@10: 0.789
-
-Generation:
-  bleu: 0.0412
-  rouge1: 0.2513
-  rouge2: 0.0512
-  rougeL: 0.1321
-  bertscore_f1: 0.8123
-  perplexity: 2.7123
-
-Performance:
-  avg_query_time_ms: 1234.56
-  avg_retrieval_time_s: 0.045
-  avg_generation_time_s: 1.189
-  avg_gpu_memory_gb: 4.21
-  avg_cpu_percent: 34.2
-
-============================================================
-PIPELINE COMPLETED SUCCESSFULLY
-============================================================
-```
-
-#### Step 9: View MLflow Dashboard
-
-```bash
-# Local MLflow UI
-mlflow ui --backend-store-uri ./mlruns
-
-# DagsHub MLflow (read-only)
-mlflow ui --backend-store-uri $MLFLOW_TRACKING_URI
-```
-
-**What you can see in MLflow:**
-
-- **Parameters:** All hyperparameters used in retrieval, training, and evaluation.
-- **Metrics:** Retrieval metrics, generation metrics, performance metrics.
-- **Artifacts:** Model files, vectorstore index, evaluation JSON, plots.
-- **Tags:** Run name, stage, version.
-- **Search:** Filter runs by parameters or metrics.
-- **Compare:** Compare multiple runs side-by-side.
-
-#### Step 10: DVC Pipeline Commands
-
-```bash
-# Show pipeline DAG
-dvc dag
-
-# Reproduce specific stage
-dvc repro create_vectorstore
-dvc repro fine_tune_model
-dvc repro evaluate_rag
-
-# Show metrics
-dvc metrics show
-dvc metrics diff
-
-# Push/pull data to remote
-dvc push
-dvc pull
-
-# Run experiments with different parameters
-dvc exp run --set-param data.top_n_questions=100
-dvc exp run --set-param training.epochs=3
-```
+1. Create and activate a Python virtual environment.
+2. Copy the environment example file to `.env` and add the DagsHub token.
+3. Upgrade pip and install runtime and development dependencies.
+4. Download `Questions.csv` and `Answers.csv` from Kaggle into `data/download/`.
+5. Install DVC with S3 support.
+6. Export DagsHub username and token environment variables.
+7. Configure the DVC remote storage URL and basic auth credentials.
+8. Export MLflow tracking URI, username, and password environment variables.
+9. Run the full pipeline script.
+
+### 6.2 Model Experiment Workflow
+
+1. **Environment setup:** Check the NVIDIA driver via `nvidia-smi`, run the CUDA setup script if needed, and verify PyTorch CUDA availability.
+2. **Install dependencies:** Create the virtual environment and install runtime and development requirements.
+3. **Configure DagsHub and MLflow:** Create a DagsHub repository, generate a write-permission token, set `DAGSHUB_USERNAME`, `DAGSHUB_TOKEN`, `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_USERNAME`, and `MLFLOW_TRACKING_PASSWORD`; optionally log in to Hugging Face and export the token; configure DVC remote URL and basic auth credentials.
+4. **Prepare data:** Download the StackSample archive, extract `Questions.csv` and `Answers.csv` into `data/download/`, add the data directory to DVC, commit the DVC tracking file and gitignore, and push to remote.
+5. **Run data pipeline:** Execute the data loading, preprocessing, and splitting modules individually or via DVC reproduction. The pipeline loads CSVs, cleans HTML, filters answers with score > 5, selects the top-N questions (default 50), splits 70/15/15 (35 train, 7 val, 8 test for 50 pairs), and saves processed data.
+6. **Build vector store:** Execute vectorstore creation, visualization, and retrieval evaluation modules or via DVC. The pipeline chunks documents (size 512, overlap 64; 128 chunks for the default sample), embeds with `BAAI/bge-small-en-v1.5` (384 dimensions), builds the ChromaDB persistent index, generates PCA/UMAP visualizations, and reports retrieval metrics (`hit_rate@1=0.625`, `hit_rate@3=0.875`, `hit_rate@5=1.000`, `mrr=0.756`, `map@10=0.712`, `ndcg@10=0.789`).
+7. **Fine-tune model:** Execute the fine-tuning module or DVC reproduction. The pipeline loads Qwen3-0.6B in 4-bit, applies LoRA adapters (rank 16, alpha 32, dropout 0.1), trains with DPO (beta 0.1) using epochs 1, batch size 4, learning rate 5e-5, max sequence length 512, saves the model to `models/qwen-dpo-final/`, and logs to MLflow. Example progress reaches train/eval loss around 0.39 at step 35.
+8. **Evaluate RAG pipeline:** Execute the RAG evaluation module or DVC reproduction. The pipeline loads the fine-tuned model, vectorstore, and test set; runs retrieval and generation; computes retrieval metrics (same values as above), generation metrics (`bleu=0.0412`, `rouge1=0.2513`, `rouge2=0.0512`, `rougeL=0.1321`, `bertscore_f1=0.8123`, `perplexity=2.7123`), and performance metrics (`avg_query_time_ms=1234.56`, `avg_retrieval_time_s=0.045`, `avg_generation_time_s=1.189`, `avg_gpu_memory_gb=4.21`, `avg_cpu_percent=34.2`); saves metrics to a JSON file and logs to MLflow.
+9. **View MLflow dashboard:** Launch local MLflow UI or connect to the DagsHub tracking URI. Inspect parameters, metrics, artifacts (model files, vectorstore index, evaluation JSON, plots), tags, search filters, and run comparisons.
+10. **DVC pipeline commands:** Inspect the pipeline DAG, reproduce specific stages (vectorstore creation, fine-tuning, RAG evaluation), show metrics and metric diffs, push/pull data to remote, and run parameter-sweep experiments using DVC experiment commands.
 
 ---
 
 ## 7. Docker Deployment
 
-### Build and Run Locally
-
-```bash
-# Build Docker image
-docker build -t llmops-rag:latest .
-
-# Run with GPU support
-docker run --gpus all -p 8000:8000 -p 5000:5000 \
-  -e DAGSHUB_USERNAME=fourapiwit \
-  -e DAGSHUB_TOKEN=your_token \
-  llmops-rag:latest
-
-# Run with Docker Compose
-docker-compose up --build
-
-# Stop containers
-docker-compose down
-```
-
-### Docker Compose Services
-
-| Service | Port | Description |
-|---|---|---|
-| rag-api | 8000 | FastAPI RAG service |
-| mlflow-server | 5001 | MLflow tracking UI |
-| dvc-server | - | DVC metrics viewer |
-
-### Docker Environment Variables
-
-```
-CUDA_VISIBLE_DEVICES=0
-MLFLOW_TRACKING_URI=https://dagshub.com/fourapiwit/llmops-rag-pipeline.mlflow
-MLFLOW_TRACKING_USERNAME=fourapiwit
-MLFLOW_TRACKING_PASSWORD=your_token
-HF_TOKEN=hf_your_token
-```
-
-### Test the API
-
-```bash
-# Health check
-curl -X GET http://localhost:8000/health
-
-# Single query
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How to reverse a string in Python?"}'
-
-# Batch query
-curl -X POST http://localhost:8000/batch_query \
-  -H "Content-Type: application/json" \
-  -d '{"queries": ["How to sort a list in Python?", "How to read a CSV file?"]}'
-```
-
-### Docker Commands Reference
-
-| Command | Description |
-|---|---|
-| `docker build -t llmops-rag .` | Build image |
-| `docker run --gpus all -p 8000:8000 llmops-rag` | Run container with GPU |
-| `docker-compose up --build` | Run all services |
-| `docker-compose down` | Stop all services |
-| `docker ps` | List running containers |
-| `docker stop <container_id>` | Stop container |
-| `docker rm <container_id>` | Remove container |
-| `docker rmi llmops-rag` | Remove image |
+- **Build and run locally:** Build the Docker image, run it with GPU support (`--gpus all`) exposing the API and MLflow ports, or use Docker Compose to launch and stop all services.
+- **Docker Compose services:** RAG API service on port 8000, MLflow tracking UI on port 5001, and a DVC metrics viewer.
+- **Docker environment variables:** GPU selection, MLflow tracking URI and credentials, and Hugging Face token.
+- **API test commands:** Health check via GET, single query via POST with a JSON query field, and batch query via POST with a JSON queries list.
+- **Docker command reference:** Image build, GPU-enabled run, Compose up/down, container listing, stopping, removing containers, and removing images.
 
 ---
 
 ## 8. AWS Deployment
 
-### Setup AWS Requirements
-
-```bash
-# Install AWS CLI
-curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-unzip awscliv2.zip
-sudo ./aws/install
-
-# Configure AWS credentials
-aws configure
-# Enter: AWS Access Key ID, Secret Key, region (us-east-1)
-
-# Install jq for JSON parsing
-sudo apt-get install jq
-```
-
-### Deploy with Shell Script
-
-```bash
-# Set AWS environment variables
-export AWS_ACCESS_KEY_ID=your_access_key
-export AWS_SECRET_ACCESS_KEY=your_secret_key
-export AWS_DEFAULT_REGION=us-east-1
-
-# Run deployment script
-chmod +x deployment/aws_deploy.sh
-./deployment/aws_deploy.sh
-```
-
-### Deploy with Python Script
-
-```bash
-python scripts/deploy_aws.py \
-  --repository llmops-rag \
-  --cluster llmops-cluster \
-  --service llmops-rag-service
-```
-
-### Monitor Deployment
-
-```bash
-# Check service status
-aws ecs describe-services \
-  --cluster llmops-cluster \
-  --services llmops-rag-service
-
-# View logs
-aws logs get-log-events \
-  --log-group-name /ecs/llmops-rag-task \
-  --log-stream-name ecs/llmops-rag/container-id
-
-# Get public IP
-aws ecs describe-tasks \
-  --cluster llmops-cluster \
-  --tasks $(aws ecs list-tasks --cluster llmops-cluster --query 'taskArns[0]' --output text) \
-  --query 'tasks[0].attachments[0].details[?name==`networkInterfaceId`].value' --output text
-```
-
-### AWS Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         AWS Cloud                               │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                 │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │    ECR       │    │    ECS       │    │  CloudWatch  │       │
-│  │  Container   │───>│   Fargate    │───>│    Logs      │       │
-│  │  Registry    │    │   Service    │    │              │       │
-│  └──────────────┘    └──────────────┘    └──────────────┘       │
-│         │                   │                   │               │
-│         v                   v                   v               │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐       │
-│  │   ALB        │    │   Security   │    │    VPC       │       │
-│  │  (Optional)  │    │   Groups     │    │  Networking  │       │
-│  └──────────────┘    └──────────────┘    └──────────────┘       │
-│                                                                 │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-### Required IAM Roles
-
-- **ecsTaskExecutionRole:** For ECS to pull images from ECR.
-- **ecsTaskRole:** For container to access AWS services.
-
-### Production Recommendation
-
-- **ECS Fargate with GPU:** Recommended for production RAG serving.
-- **ALB:** Add an Application Load Balancer for traffic distribution.
-- **Auto-scaling:** Configure target-tracking on CPU/GPU utilization.
-- **CloudWatch:** Monitor API latency, error rates, and GPU usage.
+- **Setup:** Install AWS CLI, configure credentials and region, install `jq`.
+- **Deployment options:** Run the deployment shell script with AWS environment variables, or run the Python deployment script specifying repository, cluster, and service names.
+- **Monitoring:** Check ECS service status, retrieve CloudWatch log events for the task log group, and query the public task IP from ECS task attachments.
+- **AWS architecture:** ECR container registry feeds ECS Fargate service, which logs to CloudWatch; optional ALB for traffic distribution, security groups, and VPC networking.
+- **IAM roles:** `ecsTaskExecutionRole` for pulling images from ECR, `ecsTaskRole` for container access to AWS services.
+- **Production recommendations:** ECS Fargate with GPU, ALB for load balancing, auto-scaling on CPU/GPU utilisation, CloudWatch monitoring for API latency, error rates, and GPU usage.
 
 ---
 
 ## 9. API Usage
 
-### Base URL
-
-- **Local:** `http://localhost:8000`
-- **AWS:** `http://<ec2-public-ip>:8000`
-
-### Endpoints
-
-**Health Check**
-
-```bash
-curl -X GET http://localhost:8000/health
-```
-
-Response:
-
-```json
-{
-  "status": "healthy",
-  "model_loaded": true,
-  "vectorstore_loaded": true,
-  "device": "cuda"
-}
-```
-
-**Single Query**
-
-```bash
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How to reverse a string in Python?"}'
-```
-
-Response:
-
-```json
-{
-  "answer": "def reverse_string(s):\n    return s[::-1]",
-  "query_time_ms": 1234.56
-}
-```
-
-**Batch Query**
-
-```bash
-curl -X POST http://localhost:8000/batch_query \
-  -H "Content-Type: application/json" \
-  -d '{
-    "queries": [
-      "How to sort a list in Python?",
-      "How to read a CSV file?"
-    ]
-  }'
-```
-
-Response:
-
-```json
-{
-  "answers": [
-    "def sort_list(lst):\n    return sorted(lst)",
-    "import csv\nwith open('file.csv') as f:\n    reader = csv.reader(f)"
-  ],
-  "total_time_ms": 2345.67
-}
-```
-
-**Python Client Example**
-
-```python
-import requests
-
-API_URL = "http://localhost:8000"
-
-def query_rag(question: str) -> str:
-    response = requests.post(
-        f"{API_URL}/query",
-        json={"query": question}
-    )
-    return response.json()["answer"]
-
-answer = query_rag("How to create a list comprehension?")
-print(answer)
-```
+- **Base URL:** Local (`http://localhost:8000`) or AWS (`http://<ec2-public-ip>:8000`).
+- **Health check:** GET `/health` returns status (`healthy`), `model_loaded`, `vectorstore_loaded`, and `device` (`cuda`).
+- **Single query:** POST `/query` with a JSON `query` field returns `answer` and `query_time_ms`.
+- **Batch query:** POST `/batch_query` with a JSON `queries` list returns `answers` list and `total_time_ms`.
+- **Python client example:** Use `requests` to POST to the query endpoint and extract the answer field.
 
 ---
 
 ## 10. Testing
 
-### Run All Tests
-
-```bash
-# Run with coverage
-pytest tests/ -v --cov=src --cov-report=html
-
-# Run specific test file
-pytest tests/test_retrieval.py -v
-
-# Run with verbose output
-pytest tests/ -v -s
-```
-
-### Test Categories
-
-| Test File | Description |
-|---|---|
-| `test_data.py` | Data loading, filtering, and preprocessing |
-| `test_vectorstore.py` | Vector database creation and embedding |
-| `test_retrieval.py` | Retrieval metrics (hit rate, MRR, MAP, nDCG) |
-| `test_model.py` | Model configuration and quantization |
-| `test_rag_pipeline.py` | RAG pipeline components |
-| `test_evaluation.py` | Generation metrics (BLEU, ROUGE, BERTScore) |
-
-### Generate Coverage Report
-
-```bash
-pytest tests/ --cov=src --cov-report=html
-open htmlcov/index.html
-```
+- **Execution:** Run pytest with coverage and HTML report generation; run specific test files or verbose output.
+- **Test categories:** Data loading/filtering/preprocessing; vector database creation and embedding; retrieval metrics (hit rate, MRR, MAP, nDCG); model configuration and quantization; RAG pipeline components; generation metrics (BLEU, ROUGE, BERTScore).
+- **Coverage report:** Generate HTML coverage and open the index.
 
 ---
 
 ## 11. Environment Variables
 
-Create a `.env` file for persistent configuration:
+Documented in `.env` for persistent configuration:
 
-```bash
-# DagsHub Configuration
-DAGSHUB_USERNAME=fourapiwit
-DAGSHUB_TOKEN=your-token
-MLFLOW_TRACKING_URI=https://dagshub.com/fourapiwit/llmops-rag-pipeline.mlflow
-MLFLOW_TRACKING_USERNAME=fourapiwit
-MLFLOW_TRACKING_PASSWORD=your-token
+- **DagsHub:** username, token, MLflow tracking URI, MLflow username and password.
+- **Hugging Face:** token.
+- **AWS:** access key ID, secret access key, default region.
+- **Local paths:** model path, data path, vectorstore path, output path.
+- **MLflow:** experiment name.
 
-# HuggingFace Configuration
-HF_TOKEN=hf_your-token
-
-# AWS Configuration
-AWS_ACCESS_KEY_ID=your-access-key
-AWS_SECRET_ACCESS_KEY=your-secret-key
-AWS_DEFAULT_REGION=us-east-1
-
-# Local Paths
-MODEL_PATH=./models/qwen-dpo-final
-DATA_PATH=./data/download
-VECTORSTORE_PATH=./chroma_db
-OUTPUT_PATH=./models
-
-# MLflow Configuration
-MLFLOW_EXPERIMENT_NAME=llmops-rag-pipeline-experiment
-```
-
-Load environment variables:
-
-```bash
-source .env
-# Or use python-dotenv
-```
+Variables can be loaded via shell sourcing or `python-dotenv`.
 
 ---
 
 ## 12. Monitoring and Logging
 
-### MLflow Metrics Tracked
-
-**Data Quality Metrics:**
-
-- `num_questions_filtered`: Questions after filtering.
-- `num_answers_filtered`: Answers after filtering.
-- `questions_score_mean`: Mean question score.
-- `answers_score_mean`: Mean answer score.
-- `total_qa_pairs`: Total QA pairs created.
-
-**Vectorstore Metrics:**
-
-- `num_documents`: Source documents.
-- `num_chunks`: Text chunks.
-- `avg_chunk_length`: Average chunk length.
-- `embedding_dimension`: 384.
-
-**Retrieval Metrics:**
-
-- `hit_rate@k`: Hit rate at k (1, 3, 5, 10).
-- `mrr`: Mean Reciprocal Rank.
-- `map@10`: Mean Average Precision at 10.
-- `ndcg@10`: Normalized Discounted Cumulative Gain at 10.
-
-**Training Metrics:**
-
-- `final_train_loss`, `final_eval_loss`, `best_eval_loss`.
-- `total_training_steps`.
-
-**Generation Metrics:**
-
-- `bleu`, `rouge1`, `rouge2`, `rougeL`.
-- `bertscore_precision`, `bertscore_recall`, `bertscore_f1`.
-- `perplexity`.
-
-**Performance Metrics:**
-
-- `avg_query_time_ms`, `avg_retrieval_time_s`, `avg_generation_time_s`.
-- `avg_gpu_memory_gb`, `avg_cpu_percent`.
-
-### View MLflow Dashboard
-
-```bash
-# Local tracking
-mlflow ui --backend-store-uri ./mlruns
-
-# DagsHub tracking
-# Visit: https://dagshub.com/fourapiwit/llmops-rag-pipeline
-```
-
-### View DVC Pipeline Status
-
-```bash
-dvc dag
-dvc status
-dvc metrics show
-dvc plots show
-```
-
-### Production Monitoring Recommendations
-
-- **API Latency:** Track p50/p95/p99 latency for `/query` and `/batch_query`.
-- **Error Rates:** Monitor 4xx/5xx responses via ALB or API Gateway logs.
-- **GPU Utilization:** Use CloudWatch or Prometheus with NVIDIA DCGM exporter.
-- **Retrieval Quality:** Periodically re-run retrieval evaluation on fresh queries.
-- **Cost:** Track GPU hours, ECS task hours, and ECR storage.
+- **MLflow tracked metrics:**
+  - *Data quality:* filtered question/answer counts, mean question/answer scores, total QA pairs.
+  - *Vectorstore:* source documents, chunks, average chunk length, embedding dimension (384).
+  - *Retrieval:* hit rate at k, MRR, MAP@10, nDCG@10.
+  - *Training:* final train loss, final eval loss, best eval loss, total training steps.
+  - *Generation:* BLEU, ROUGE-1/2/L, BERTScore precision/recall/F1, perplexity.
+  - *Performance:* average query time, retrieval time, generation time, GPU memory, CPU percent.
+- **Viewing dashboards:** Local MLflow UI, DagsHub tracking page, DVC DAG/status/metrics/plots commands.
+- **Production monitoring:** p50/p95/p99 latency for query endpoints, 4xx/5xx error rates via ALB or API Gateway, GPU utilisation via CloudWatch or Prometheus with NVIDIA DCGM exporter, periodic retrieval quality re-evaluation on fresh queries, and cost tracking for GPU/ECS/ECR hours.
 
 ---
 
 ## 13. Troubleshooting
 
-### Common Issues and Solutions
-
-| Issue | Solution |
+| Issue | Resolution |
 |---|---|
-| `ModuleNotFoundError: No module named 'src'` | Run from project root directory, use `python -m` |
-| CUDA out of memory | Reduce `batch_size` in `params.yaml` |
-| ChromaDB index corruption | Delete `chroma_db/` and recreate: `rm -rf chroma_db/` |
-| MLflow 403 error | Check DagsHub token is valid and has correct permissions |
-| DVC push fails | Run `dvc remote modify storage --local auth basic` |
-| Git push 500 error | Remove large files from git history (use DVC instead) |
+| Module not found (`src`) | Run from project root using module execution |
+| CUDA out of memory | Reduce batch size or max sequence length in `params.yaml` |
+| ChromaDB index corruption | Delete the ChromaDB directory and recreate |
+| MLflow 403 error | Verify DagsHub token validity and permissions |
+| DVC push failure | Reconfigure DVC remote basic auth locally |
+| Git push 500 error | Remove large files from git history and use DVC |
+| DagsHub auth issues | Remove and re-add DVC remote with local credentials, test pull |
+| MLflow permission issues | Switch to local tracking URI or create a new experiment |
+| Docker GPU not detected | Verify Docker GPU availability and install NVIDIA Container Toolkit |
+| AWS ECS task fails | Inspect CloudWatch log groups and describe task failure reason |
 
-### Debug Mode
-
-```bash
-# Enable debug logging
-export LOG_LEVEL=DEBUG
-python scripts/run_pipeline.py
-
-# Run single stage with verbose output
-python -m src.model.fine_tune 2>&1 | tee training.log
-```
-
-### DagsHub Authentication Issues
-
-```bash
-# Reconfigure DVC remote
-dvc remote remove storage
-dvc remote add -d storage https://dagshub.com/${DAGSHUB_USERNAME}/llmops-rag-pipeline.dvc
-dvc remote modify storage --local auth basic
-dvc remote modify storage --local user ${DAGSHUB_USERNAME}
-dvc remote modify storage --local password ${DAGSHUB_TOKEN}
-
-# Test connection
-dvc pull -r storage
-```
-
-### MLflow Permission Issues
-
-```bash
-# Use local tracking instead of remote
-export MLFLOW_TRACKING_URI="file:./mlruns"
-
-# Or create a new experiment
-mlflow experiments create -n llmops-rag-pipeline-experiment
-```
-
-### Out of Memory (OOM)
-
-```yaml
-# Reduce batch size in params.yaml
-training:
-  batch_size: 2  # instead of 4
-
-# Reduce sequence length
-training:
-  max_seq_length: 256  # instead of 512
-```
-
-### Docker Issues
-
-```bash
-# Check if Docker is installed
-docker --version
-
-# Verify GPU is available to Docker
-docker run --gpus all nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi
-
-# Install NVIDIA Container Toolkit if GPU is not detected
-# https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
-```
-
-### AWS ECS Task Fails to Start
-
-```bash
-# Check CloudWatch logs
-aws logs describe-log-groups --log-group-name-prefix /ecs/llmops-rag
-
-# Get task failure reason
-aws ecs describe-tasks --cluster llmops-cluster --tasks TASK_ID
-```
+Debug mode can be enabled with a debug log-level environment variable and verbose piped output.
 
 ---
 
